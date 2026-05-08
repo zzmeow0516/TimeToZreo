@@ -12,6 +12,8 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import android.util.Log;
+
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -19,6 +21,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 public class MainActivity extends AppCompatActivity {
+
+    private String TAG = "zzmeow";
 
     private enum State { IDLE, RUNNING, PAUSED }
 
@@ -63,6 +67,19 @@ public class MainActivity extends AppCompatActivity {
         btnReset.setOnClickListener(v -> onResetClicked());
 
         initSoundPool();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (state == State.RUNNING) {
+            if (soundPool != null) {
+                state = State.PAUSED;
+                handler.removeCallbacks(tickRunnable);
+                btnStart.setText("go on?");
+                soundPool.autoPause();
+            }
+        }
     }
 
     private void initSoundPool() {
