@@ -38,6 +38,9 @@ public class MainActivity extends AppCompatActivity {
     private SoundPool soundPool;
     private final int[] soundIds = new int[MAX_NUMBER + 1];
     private boolean soundsLoaded = false;
+    private int loadedCount = 0;
+
+    private Runnable waitRunnable = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -74,19 +77,25 @@ public class MainActivity extends AppCompatActivity {
                 .build();
 
         soundPool.setOnLoadCompleteListener((sp, sampleId, status) -> {
-            // Check if all sounds are loaded
-            for (int i = 0; i <= MAX_NUMBER; i++) {
-                if (soundIds[i] == 0) return;
+            if (status == 0) {
+                loadedCount++;
             }
-            soundsLoaded = true;
+            if (loadedCount >= MAX_NUMBER + 1) {
+                soundsLoaded = true;
+            }
         });
 
-        // Load all sound files
         for (int i = 0; i <= MAX_NUMBER; i++) {
             int resId = getResources().getIdentifier("n" + i, "raw", getPackageName());
             if (resId != 0) {
                 soundIds[i] = soundPool.load(this, resId, 1);
+            } else {
+                // Resource missing, count as loaded to avoid blocking forever
+                loadedCount++;
             }
+        }
+        if (loadedCount >= MAX_NUMBER + 1) {
+            soundsLoaded = true;
         }
     }
 
@@ -127,7 +136,12 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(this, "请输入秒数", Toast.LENGTH_SHORT).show();
                 return;
             }
-            totalSeconds = Integer.parseInt(input);
+            try {
+                totalSeconds = Integer.parseInt(input);
+            } catch (NumberFormatException e) {
+                Toast.makeText(this, "请输入有效数字", Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (totalSeconds <= 0) {
                 Toast.makeText(this, "秒数必须大于0", Toast.LENGTH_SHORT).show();
                 return;
@@ -161,17 +175,19 @@ public class MainActivity extends AppCompatActivity {
 
     private void waitForSoundsAndStart(int seconds) {
         btnStart.setEnabled(false);
-        handler.postDelayed(new Runnable() {
+        waitRunnable = new Runnable() {
             @Override
             public void run() {
                 if (soundsLoaded) {
+                    waitRunnable = null;
                     btnStart.setEnabled(true);
                     beginCountdown(seconds);
                 } else {
                     handler.postDelayed(this, 300);
                 }
             }
-        }, 300);
+        };
+        handler.postDelayed(waitRunnable, 300);
     }
 
     private void beginCountdown(int seconds) {
@@ -183,11 +199,16 @@ public class MainActivity extends AppCompatActivity {
         currentSecond = seconds;
         state = State.RUNNING;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        handler.post(tickRunnable);
+        // Delay first tick by 1s so the starting number displays for a full second
+        handler.postDelayed(tickRunnable, 1000);
     }
 
     private void onResetClicked() {
         handler.removeCallbacks(tickRunnable);
+        if (waitRunnable != null) {
+            handler.removeCallbacks(waitRunnable);
+            waitRunnable = null;
+        }
         state = State.IDLE;
         currentSecond = 0;
         totalSeconds = 0;
@@ -204,6 +225,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         handler.removeCallbacks(tickRunnable);
+        if (waitRunnable != null) {
+            handler.removeCallbacks(waitRunnable);
+        }
         if (soundPool != null) {
             soundPool.release();
         }
